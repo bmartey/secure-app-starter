@@ -1,6 +1,6 @@
 # Secure app starter
 
-[![Tests](https://github.com/bmartey/secure-app-starter/actions/workflows/tests.yml/badge.svg)](https://github.com/bmartey/secure-app-starter/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bmartey/secure-app-starter/badge)](https://scorecard.dev/viewer/?uri=github.com/bmartey/secure-app-starter)
+[![Tests](https://github.com/bmartey/secure-app-starter/actions/workflows/tests.yml/badge.svg)](https://github.com/bmartey/secure-app-starter/actions/workflows/tests.yml) [![Code: MIT](https://img.shields.io/badge/Code-MIT-blue.svg)](LICENSE) [![Guides: CC BY 4.0](https://img.shields.io/badge/Guides-CC%20BY%204.0-lightgrey.svg)](LICENSE-DOCS) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bmartey/secure-app-starter/badge)](https://scorecard.dev/viewer/?uri=github.com/bmartey/secure-app-starter)
 
 Checklists and working code for building a small business web app properly from the first day: the features it needs, how to make them secure, and passkey two-step sign-in. Written in plain English, so you can follow them yourself or hand them to your AI coding agent as the specification.
 
@@ -135,4 +135,13 @@ See [CONTRIBUTING](.github/CONTRIBUTING.md). Report a rule or code that would ma
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+Two licences, one for the writing and one for the code:
+
+| What | Licence |
+|---|---|
+| The written guides in `app-template/`, `standards/` and `passkeys/` | [CC BY 4.0](LICENSE-DOCS): share and adapt them, including commercially, as long as you give credit |
+| The code: `reference/`, `tests/`, `.github/` and the code examples inside the guides | [MIT](LICENSE) |
+
+To give credit, a line like this is enough: *Based on [Secure App Starter](https://github.com/bmartey/secure-app-starter), CC BY 4.0.*
+
+Releases up to v1.0.1 were published under MIT only.

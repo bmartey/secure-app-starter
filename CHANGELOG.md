@@ -9,6 +9,9 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 - An OpenSSF Scorecard check, with its badge in the README.
 - Links to the related tools.
 
+### Changed
+- The written guides (`app-template/`, `standards/`, `passkeys/`) are now licensed CC BY 4.0 (see `LICENSE-DOCS`). The code stays MIT. Releases up to v1.0.1 remain MIT only.
+
 ## [1.0.1] - 2026-12-25
 
 ### Fixed
