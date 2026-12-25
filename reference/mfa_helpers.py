@@ -1,7 +1,10 @@
 """Reference: MFA helper module (taken from a working FastAPI app, names made generic).
 
-Stack: Python 3.11+, py_webauthn 2.2.0, pyotp 2.9.0, segno 1.6.1, cryptography (Fernet).
-    pip install webauthn==2.2.0 pyotp==2.9.0 segno==1.6.1 cryptography
+Stack: Python 3.11+, py_webauthn 2.2.0, pyotp 2.9.0, segno 1.6.1, cryptography 51.0.1 (Fernet).
+    pip install webauthn==2.2.0 pyotp==2.9.0 segno==1.6.1 cryptography==51.0.1
+
+The lockout and session helpers below need no packages, so they can be tested on their own
+(tests/test_reference.py).
 
 Secrets at rest:
   - TOTP secrets are encrypted with a key derived from SECRET_KEY (Fernet). Rotating SECRET_KEY means
@@ -33,6 +36,11 @@ EMAIL_CODE_ATTEMPTS = 5
 CHALLENGE_MINUTES = 5                   # passkey challenges live 5 minutes and are single-use
 BACKUP_CODE_COUNT = 10
 PENDING_MINUTES = 5                     # time between "password OK" and "second step done"
+MAX_FAILED_ATTEMPTS = 5                 # wrong passwords and wrong second steps count together
+LOCK_MINUTES = 15
+SESSION_IDLE_MINUTES = int(os.getenv("SESSION_IDLE_MINUTES", "30"))     # standards section 2
+TOKEN_EXPIRE_MINUTES = int(os.getenv("TOKEN_EXPIRE_MINUTES", "480"))    # absolute limit: 8 hours
+IAT_LEEWAY_SECONDS = 60                 # clock allowance when comparing iat with password_changed_at
 
 
 def _key(secret_key: str, purpose: str) -> bytes:
@@ -171,6 +179,83 @@ def verify_authentication(credential: dict, challenge: bytes, rp_id: str, origin
                                        expected_origin=origin, credential_public_key=base64url_to_bytes(public_key_b64),
                                        credential_current_sign_count=sign_count or 0, require_user_verification=False)
     return v.new_sign_count
+
+
+# ── lockout (standards section 1) ─────────────────────────────────────────────
+def clear_expired_lock(user, now: Optional[datetime] = None) -> None:
+    """A lock that has run out starts the count again. Without this, the counter stays at 5 after the
+    15 minutes and a single wrong attempt locks the account again."""
+    now = now or datetime.utcnow()
+    if user.locked_until and user.locked_until <= now:
+        user.locked_until = None
+        user.failed_attempts = 0
+
+
+def lock_active(user, now: Optional[datetime] = None) -> bool:
+    return bool(user.locked_until and user.locked_until > (now or datetime.utcnow()))
+
+
+def register_failure(user, now: Optional[datetime] = None) -> bool:
+    """Count one wrong password or second step. Returns True when this failure locks the account."""
+    now = now or datetime.utcnow()
+    clear_expired_lock(user, now)
+    user.failed_attempts = (user.failed_attempts or 0) + 1
+    if user.failed_attempts >= MAX_FAILED_ATTEMPTS:
+        user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
+        return True
+    return False
+
+
+def lock_minutes_left(user, now: Optional[datetime] = None) -> int:
+    if not lock_active(user, now):
+        return 0
+    seconds = (user.locked_until - (now or datetime.utcnow())).total_seconds()
+    return max(1, -(-int(seconds) // 60))   # round up: never say "0 minutes"
+
+
+def locked_message(user, now: Optional[datetime] = None) -> str:
+    m = lock_minutes_left(user, now) or LOCK_MINUTES
+    return f"Account locked after too many failed attempts. Try again in {m} minute{'' if m == 1 else 's'}."
+
+
+# ── session token claims (standards section 2) ──────────────────────────────
+def session_claims(email: str, role: str, mfa_ok: bool, scope: Optional[str] = None,
+                   auth_time: Optional[int] = None, now: Optional[int] = None) -> dict:
+    """Claims for the access token. It lives for the idle time, capped at auth_time plus the absolute
+    limit. auth_time is when the person signed in; keep it when the token is re-issued by keepalive."""
+    now = int(now if now is not None else time.time())
+    auth_time = int(auth_time if auth_time is not None else now)
+    exp = min(now + SESSION_IDLE_MINUTES * 60, auth_time + TOKEN_EXPIRE_MINUTES * 60)
+    claims = {"sub": email, "role": role, "type": "access", "mfa": bool(mfa_ok),
+              "iat": now, "auth_time": auth_time, "exp": exp}
+    if scope:
+        claims["scope"] = scope
+    return claims
+
+
+def session_problem(payload: dict, password_changed_at: Optional[datetime] = None,
+                    now: Optional[int] = None) -> Optional[str]:
+    """None if the decoded token may be used as a session, otherwise the reason (for the server log only).
+    The JWT library checks the signature and exp; this checks everything the standards add."""
+    now = int(now if now is not None else time.time())
+    if payload.get("type") != "access":                     # a token without a type is refused too
+        return "wrong token type"
+    if not payload.get("sub"):
+        return "no subject"
+    iat, auth_time, exp = payload.get("iat"), payload.get("auth_time"), payload.get("exp")
+    if not all(isinstance(v, int) for v in (iat, auth_time, exp)):
+        return "missing iat, auth_time or exp"
+    if now >= exp:
+        return "expired"
+    if now - iat > SESSION_IDLE_MINUTES * 60:
+        return "idle timeout"
+    if now - auth_time > TOKEN_EXPIRE_MINUTES * 60:
+        return "absolute limit"
+    if password_changed_at is not None:
+        changed = int((password_changed_at - datetime(1970, 1, 1)).total_seconds())   # naive UTC
+        if iat < changed - IAT_LEEWAY_SECONDS:
+            return "password changed after this session started"
+    return None
 
 
 def b64u(data: bytes) -> str:

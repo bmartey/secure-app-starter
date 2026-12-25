@@ -1,11 +1,12 @@
 """Reference: MFA data model + routes (excerpts from a working FastAPI app's models and routes,
 lightly trimmed, names made generic). FastAPI + SQLAlchemy + python-jose JWT in httponly cookies + slowapi.
 
-This is NOT a drop-in file: it shows the shape. Adapt imports, User model, log_audit(), send_email(),
+This is NOT a drop-in file: it shows the shape. It assumes the usual imports (json, secrets, typing.Literal,
+pydantic Field and field_validator, FastAPI, SQLAlchemy, jose.jwt) and `import mfa_helpers as mfa`. Adapt imports, User model, log_audit(), send_email(),
 SECRET_KEY / ALGORITHM / ENVIRONMENT / PORTAL_URL to the target app.
 
 Assumed User columns (add them if the app lacks them):
-    failed_attempts INT, locked_until DATETIME, active BOOL, role STR,
+    failed_attempts INT, locked_until DATETIME, active BOOL, role STR, password_changed_at DATETIME,
     totp_secret_enc TEXT, totp_pending_enc TEXT, totp_last_step INT, email_mfa BOOL,
     mfa_grace_until DATETIME   # set when MFA first becomes required for the user
 """
@@ -80,6 +81,8 @@ class MfaTrustedDevice(Base):
 # ════════════════════════════════════════════════════════════════════════════
 PORTAL_URL = os.getenv("PORTAL_URL", "http://localhost:8088")      # the ONE address users open
 MFA_EMERGENCY_DISABLE = os.getenv("MFA_EMERGENCY_DISABLE", "").strip().lower() in ("1", "true", "yes")
+# Checked when the e-mail is unknown, so that answer takes as long as a wrong password (no account probing).
+DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))      # computed once at start-up
 # optional: WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN (see mfa_helpers.rp_config)
 
 
@@ -92,13 +95,14 @@ def _session(access_token, db):
         raise exc
     try:
         payload = jwt.decode(access_token, SECRET_KEY, algorithms=[ALGORITHM])
-        email = payload.get("sub")
-        if not email or payload.get("type") not in (None, "access"):
-            raise exc
     except JWTError:
         raise exc
-    user = get_user_by_email(email, db)
+    if mfa.session_problem(payload) is not None:             # type=access only, iat/auth_time, idle, absolute
+        raise exc
+    user = get_user_by_email(payload["sub"], db)
     if not user or not user.active:
+        raise exc
+    if mfa.session_problem(payload, user.password_changed_at) is not None:   # a password reset ends older sessions
         raise exc
     return user, payload
 
@@ -126,17 +130,17 @@ def get_enrolling_user(access_token: Optional[str] = Cookie(default=None), db: S
 def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     user = get_user_by_email(form.username, db)
     if not user:
+        verify_password(form.password, DUMMY_PASSWORD_HASH)                # same time as a wrong password
         raise HTTPException(401, "Incorrect email or password")          # never reveal whether the account exists
-    if user.locked_until and user.locked_until > datetime.utcnow():
-        raise HTTPException(423, "Account temporarily locked ...")         # check lockout BEFORE the password
+    mfa.clear_expired_lock(user)                                           # a lock that ran out starts the count again
+    if mfa.lock_active(user):
+        raise HTTPException(423, mfa.locked_message(user))                 # check lockout BEFORE the password
     if not verify_password(form.password, user.hashed_password):
-        user.failed_attempts = (user.failed_attempts or 0) + 1
-        if user.failed_attempts >= 5:
-            user.locked_until = datetime.utcnow() + timedelta(minutes=15)
-            db.commit()
-            log_audit(user.id, "ACCOUNT_LOCKED", f"{user.email} locked after 5 failed attempts", db, request)
-            raise HTTPException(423, "Account locked for 15 minutes ...")
+        locked = mfa.register_failure(user)
         db.commit()
+        if locked:
+            log_audit(user.id, "ACCOUNT_LOCKED", f"{user.email} locked after {mfa.MAX_FAILED_ATTEMPTS} failed attempts", db, request)
+            raise HTTPException(423, mfa.locked_message(user))
         raise HTTPException(401, "Incorrect email or password")
     if not user.active:
         raise HTTPException(403, "Account is deactivated")
@@ -168,13 +172,33 @@ def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Ses
     return finish_login(user, db, request, mfa_ok=False)
 
 
-def set_session_cookie(response, user, mfa_ok: bool, scope: Optional[str] = None):
-    claims = {"sub": user.email, "role": user.role, "type": "access", "mfa": bool(mfa_ok)}
-    if scope:
-        claims["scope"] = scope
-    response.set_cookie("access_token", create_access_token(claims), httponly=True,
+def set_session_cookie(response, user, mfa_ok: bool, scope: Optional[str] = None, claims: Optional[dict] = None):
+    """New sign-in: claims=None. Keepalive passes claims that keep the old auth_time, so the absolute limit holds."""
+    claims = claims or mfa.session_claims(user.email, user.role, mfa_ok, scope)
+    response.set_cookie("access_token", jwt.encode(claims, SECRET_KEY, algorithm=ALGORITHM), httponly=True,
                         secure=(ENVIRONMENT != "development"), samesite="strict",
-                        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60, path="/")
+                        max_age=claims["exp"] - claims["iat"], path="/")
+    return claims
+
+
+# GET /api/auth/session reports the expiry WITHOUT extending it, so other tabs' activity counts.
+@app.get("/api/auth/session")
+def session_info(access_token: Optional[str] = Cookie(default=None), db: Session = Depends(get_db)):
+    user, payload = _session(access_token, db)
+    return {"expires_at": payload["exp"], "idle_minutes": mfa.SESSION_IDLE_MINUTES}
+
+
+# POST /api/auth/keepalive extends the session (the browser sends it at most every 2 minutes while active).
+@app.post("/api/auth/keepalive")
+@limiter.limit("60/minute")
+def keepalive(request: Request, access_token: Optional[str] = Cookie(default=None), db: Session = Depends(get_db)):
+    user, payload = _session(access_token, db)
+    claims = mfa.session_claims(user.email, user.role, payload.get("mfa"), payload.get("scope"), payload["auth_time"])
+    response = JSONResponse(content={"expires_at": claims["exp"]})
+    set_session_cookie(response, user, payload.get("mfa"), payload.get("scope"), claims)
+    return response
+# An idle sign-out (the browser's countdown ran out, or a 401 "idle timeout") is audited:
+#   log_audit(user.id, "LOGOUT_IDLE", f"{user.username}: no activity for {mfa.SESSION_IDLE_MINUTES} minutes", ...)
 
 
 def finish_login(user, db, request, mfa_ok: bool, scope=None, how="", extra=None):
@@ -254,7 +278,10 @@ def trusted_device_valid(request, user, db) -> bool:
         return False
     dev = db.query(MfaTrustedDevice).filter(MfaTrustedDevice.token_hash == mfa.keyed_hash(SECRET_KEY, token),
                                             MfaTrustedDevice.user_id == user.id).first()
-    return bool(dev and dev.expires_at > datetime.utcnow())
+    if not dev or dev.expires_at <= datetime.utcnow():
+        return False
+    # a password change also forgets remembered devices
+    return not (user.password_changed_at and dev.created_at < user.password_changed_at)
 
 
 def pending_user(request, db):
@@ -272,22 +299,21 @@ def pending_user(request, db):
     user = get_user_by_email(payload.get("sub", ""), db)
     if not user or not user.active:
         raise exc
-    if user.locked_until and user.locked_until > datetime.utcnow():
-        raise HTTPException(423, "Account temporarily locked due to too many failed attempts.")
+    mfa.clear_expired_lock(user)
+    if mfa.lock_active(user):
+        raise HTTPException(423, mfa.locked_message(user))
     return user
 
 
 def mfa_failed(user, db, request, method):
     """Wrong second step counts toward the SAME lockout as a wrong password."""
-    user.failed_attempts = (user.failed_attempts or 0) + 1
-    locked = user.failed_attempts >= 5
-    if locked:
-        user.locked_until = datetime.utcnow() + timedelta(minutes=15)
+    locked = mfa.register_failure(user)
     db.commit()
     log_audit(user.id, "MFA_FAILED", f"{user.username}: wrong {mfa.METHOD_LABELS.get(method, method)}"
-              f"{' — account locked for 15 minutes' if locked else ''}", db, request)
+              f"{f' — account locked for {mfa.LOCK_MINUTES} minutes' if locked else ''}", db, request)
     if locked:
-        raise HTTPException(423, "Account locked for 15 minutes due to too many failed attempts.")
+        log_audit(user.id, "ACCOUNT_LOCKED", f"{user.email} locked after {mfa.MAX_FAILED_ATTEMPTS} failed attempts", db, request)
+        raise HTTPException(423, mfa.locked_message(user))
     raise HTTPException(401, "That code or passkey was not accepted. Try again.")
 
 
@@ -355,11 +381,21 @@ def issue_backup_codes(db, user) -> list:
 # ════════════════════════════════════════════════════════════════════════════
 # 6. SECOND STEP AT SIGN-IN
 # ════════════════════════════════════════════════════════════════════════════
+MAX_CREDENTIAL_JSON = 16_384     # a real WebAuthn response is a few kilobytes
+
+
+def _credential_size(v):
+    if v is not None and len(json.dumps(v)) > MAX_CREDENTIAL_JSON:
+        raise ValueError("credential too large")
+    return v
+
+
 class MfaVerifyIn(BaseModel):
-    method: str
-    code: Optional[str] = None
+    method: Literal["passkey", "totp", "email", "backup"]
+    code: Optional[str] = Field(default=None, max_length=32)
     credential: Optional[dict] = None
     remember: bool = False
+    _size = field_validator("credential")(_credential_size)
 
 
 @app.post("/api/auth/mfa/passkey/options")
@@ -448,7 +484,8 @@ def passkey_register_options(request: Request, user=Depends(get_enrolling_user),
 
 class PasskeyIn(BaseModel):
     credential: dict
-    name: Optional[str] = ""
+    name: Optional[str] = Field(default="", max_length=60)
+    _size = field_validator("credential")(_credential_size)
 
 
 @app.post("/api/mfa/passkey/register/verify")

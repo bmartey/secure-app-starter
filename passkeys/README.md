@@ -46,7 +46,7 @@ Adding a passkey (signed in, My Security page):
   their own passkeys; a passkey made on staging does not work on live.
 - Session in an **httponly, samesite=strict cookie** (or equivalent), CSRF protection on state-changing routes,
   a rate limiter, an **audit log**, and an email sender (for the reset notice and optional email codes).
-- Python libraries used: `webauthn==2.2.0` (py_webauthn), `pyotp==2.9.0`, `segno==1.6.1`, `cryptography`.
+- Python libraries used: `webauthn==2.2.0` (py_webauthn), `pyotp==2.9.0`, `segno==1.6.1`, `cryptography==51.0.1`.
 
 Config (env):
 ```
@@ -89,7 +89,11 @@ PORTAL_URL=https://app.example.org       # RP ID and origin are derived from thi
 
 ## 5. Session rules (the part most often got wrong)
 
-- Session token claims: `sub`, `role`, `type=access`, **`mfa: true|false`**, optional **`scope: "mfa_enrol"`**.
+- Session token claims, as in the standards (section 2): `sub`, `role`, `type=access`, **`mfa: true|false`**, `iat`, `auth_time`, `exp`, optional **`scope: "mfa_enrol"`**. A token with no `type`, or any other type, is refused.
+- The token lives for the idle time (`SESSION_IDLE_MINUTES`, default 30), capped at `auth_time` plus `TOKEN_EXPIRE_MINUTES` (default 8 hours). `POST /api/auth/keepalive` extends it; `GET /api/auth/session` reports the expiry without extending it.
+- A token issued before `password_changed_at` (with 60 seconds' allowance) is refused, and a password change also forgets remembered devices.
+- Lockout: 5 wrong passwords or second steps, counted together, lock the account for 15 minutes (423, with the minutes left). When a lock runs out the count starts again. An unknown e-mail still costs one password check, so the reply time doesn't show which accounts exist.
+- Every browser request, the second sign-in step included, goes through the one `api()` wrapper, so the CSRF header is always sent. On a CSRF failure it fetches a new token and tries once more.
 - `get_current_user` (all normal routes): reject `scope=mfa_enrol`; reject `mfa=false` when `mfa_session_needs_mfa(user)`.
   So once MFA is required for a user who has a method set up (or whose grace period is over), any older session
   signed in without the second step gets 401 on its next request. During grace, users with no method keep working.
@@ -168,7 +172,12 @@ Manual (real browser):
 - [ ] Reset a user → their passkeys are gone, email sent, audit `MFA_RESET`.
 - [ ] `MFA_EMERGENCY_DISABLE=true` → password-only; remove it again.
 
-Automated (software authenticator, e.g. an EC P-256 key generated in the test making real signatures):
+Automated, in this repository (`tests/test_reference.py` and `tests/test_browser.js`):
+- [x] 5 failures → locked 15 minutes; one wrong attempt after the lock runs out → 401, not 423; 423 says the minutes left.
+- [x] Session claims match the standards; a token with no type, or without `iat` or `auth_time`, is refused; idle timeout; keepalive never passes the absolute limit; a password reset ends older sessions.
+- [x] Every request goes through `api()`, which sends the CSRF header, retries once on a CSRF failure and keeps the status.
+
+Automated, in your app (software authenticator, e.g. an EC P-256 key generated in the test making real signatures):
 - [ ] Replay the same assertion → rejected (challenge used).
 - [ ] Forged signature → rejected, `MFA_FAILED` logged, counts toward lockout.
 - [ ] Wrong origin in clientDataJSON → rejected.

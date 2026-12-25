@@ -101,13 +101,15 @@ reference/
   passkey_browser.js     browser helpers and flow (drop-in)
 tests/
   check_links.py         checks the links between these files
+  test_reference.py      runs the reference's lockout and session rules
+  test_browser.js        checks every request goes through api() with the CSRF header
 ```
 
 ## Good to know
 
 - Following these lists does not make an app certified or compliant with anything. Each part says how to check it, and how to word the result ("assessed against", "conforms to" only after the full check).
 - The rules are written for any country. The laws named (from the EU, UK, US, Canada, Brazil, India, Africa and Asia-Pacific) are examples, not a full list, and they change. Check what applies where you and your users are, and take legal advice where it matters.
-- The reference code was taken from a working app and trimmed. `routes_fastapi.py` shows the shape and needs adapting; read it before you copy it. The tests check that it compiles, not that it runs on its own.
+- The reference code was taken from a working app and trimmed. `routes_fastapi.py` shows the shape and needs adapting; read it before you copy it. The tests run its lockout and session helpers and its browser code, and check that the routes use them; the routes themselves can't run on their own.
 - Standards change. Check the version of each one before relying on a detail here.
 - A companion tool checks a live site from outside: [External Security Check](https://github.com/bmartey/external-security-check). Another one releases apps from your own computer: [Local Release Pipeline](https://github.com/bmartey/local-release-pipeline).
 

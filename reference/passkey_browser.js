@@ -3,7 +3,31 @@
 // JSON shape py_webauthn's verify_*_response() expects. Other server libraries (SimpleWebAuthn,
 // webauthn4j, lbuchs/WebAuthn ...) use the same base64url JSON, but check their docs.
 //
-// `api(path, opts)` is the app's own fetch wrapper (adds CSRF header, JSON, throws Error(detail) on !ok).
+// `api(path, opts)` is the app's ONE fetch wrapper. EVERY call goes through it, sign-in steps included,
+// so the CSRF header is always sent. A minimal version is below; keep your app's own if it does the same.
+
+// ── the fetch wrapper (standards section 13, template section 3) ──
+const CSRF_COOKIE = 'myapp_csrftoken';            // the app's own cookie name, so apps on one host don't clash
+function csrfToken() {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + CSRF_COOKIE + '=([^;]*)'));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+async function refreshCsrf() { await fetch('/api/auth/csrf', { credentials: 'same-origin' }); }   // sets a new cookie
+async function api(path, opts = {}, retried = false) {
+  const headers = { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken(), ...(opts.headers || {}) };
+  const res = await fetch(path, { credentials: 'same-origin', ...opts, headers });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403 && /csrf/i.test(data.detail || '') && !retried) {    // stale token: refresh, try once more
+    await refreshCsrf();
+    return api(path, opts, true);
+  }
+  if (!res.ok) {
+    const err = new Error(typeof data.detail === 'string' ? data.detail : 'Request failed');
+    err.status = res.status;                     // callers can tell 401 / 423 / 409 apart
+    throw err;
+  }
+  return data;
+}
 
 // ── base64url <-> ArrayBuffer ──
 function b64uToBuf(s) {
@@ -64,13 +88,14 @@ async function mfaUsePasskey() {
 }
 
 async function mfaFinish(payload) {
-  const res = await fetch('/api/auth/mfa/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...payload, remember: document.getElementById('mfa-remember').checked }) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
+  let data;
+  try {
+    data = await api('/api/auth/mfa/verify', { method: 'POST',
+      body: JSON.stringify({ ...payload, remember: document.getElementById('mfa-remember').checked }) });
+  } catch (e) {
     // 5-minute pending window ran out: back to the password step
-    if (res.status === 401 && /expired/i.test(data.detail || '')) { resetLoginSteps(); showLoginError(data.detail); return; }
-    mfaError(data.detail || 'Verification failed'); return;   // 401 wrong, 423 locked
+    if (e.status === 401 && /expired/i.test(e.message)) { resetLoginSteps(); showLoginError(e.message); return; }
+    mfaError(e.message || 'Verification failed'); return;   // 401 wrong, 423 locked (says the minutes left)
   }
   CURRENT_USER = { ...data.user, mfa_enrol_required: false, mfa_setup_due: null };
   resetLoginSteps();
