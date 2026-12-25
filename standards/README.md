@@ -150,6 +150,8 @@ Following these rules does not make an app certified against any standard. Secti
 - Run a secret scanner (for example gitleaks), a dependency and image scanner (for example Trivy) and a code scanner (for example Semgrep or CodeQL) before every release.
 - Check the live site from outside: headers, TLS, cookies and DNS. [External Security Check](https://github.com/bmartey/external-security-check) does this read-only.
 - For a fuller baseline, assess the app against [OWASP ASVS 5.0](https://owasp.org/www-project-application-security-verification-standard/) Level 2. Write "assessed against", never "certified".
+- If your organisation follows ISO/IEC 27001:2022 or the NIST Cybersecurity Framework 2.0, list which of these rules meet which of its controls. That list helps an audit; it is not a certificate.
+- Sign-in rules can also be checked against [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html), the widely used guide for passwords, two-step sign-in and sessions.
 
 ## 16. Mistakes worth avoiding
 

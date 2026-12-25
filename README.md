@@ -69,6 +69,8 @@ Every prompt asks the agent to plan or report first and wait for your OK before 
 | Standard | Used for |
 |---|---|
 | [OWASP ASVS 5.0](https://owasp.org/www-project-application-security-verification-standard/), Level 2 | The security baseline every app is built to |
+| [OWASP Top 10:2025](https://owasp.org/Top10/) | The most common web app risks, as a quick check |
+| [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html) | Passwords, two-step sign-in and sessions |
 | [OWASP Secure Headers Project](https://owasp.org/www-project-secure-headers/) | Security headers and their values |
 | [OWASP Top 10 for LLM Applications](https://genai.owasp.org/llm-top-10/) | Apps with AI features |
 | [WCAG 2.2](https://www.w3.org/TR/WCAG22/), Level AA | Accessibility |
@@ -77,7 +79,9 @@ Every prompt asks the agent to plan or report first and wait for your OK before 
 | [CISA Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | Patch deadlines |
 | [CycloneDX](https://cyclonedx.org/) | Software parts lists (SBOM) |
 | ISO 22301 (ideas only) | Backup and recovery targets |
-| GDPR, NIS2 and similar national laws (examples) | Data protection and cyber incident reporting |
+| [ISO/IEC 27001:2022](https://www.iso.org/standard/27001), [NIST CSF 2.0](https://www.nist.gov/cyberframework) | If your organisation uses one, map the rules to it (see the standards, section 15) |
+| ISO/IEC 27035 (ideas only) | Handling cyber incidents |
+| Data protection and incident reporting laws from many regions (examples) | The app template, sections 6 and 6a |
 
 ## What's in the folders
 
@@ -102,7 +106,7 @@ tests/
 ## Good to know
 
 - Following these lists does not make an app certified or compliant with anything. Each part says how to check it, and how to word the result ("assessed against", "conforms to" only after the full check).
-- The laws named (GDPR, NIS2, Ghana's Acts 843 and 1038) are examples. Check what applies where you are.
+- The rules are written for any country. The laws named (from the EU, UK, US, Canada, Brazil, India, Africa and Asia-Pacific) are examples, not a full list, and they change. Check what applies where you and your users are, and take legal advice where it matters.
 - The reference code was taken from a working app and trimmed. `routes_fastapi.py` shows the shape and needs adapting; read it before you copy it. The tests check that it compiles, not that it runs on its own.
 - Standards change. Check the version of each one before relying on a detail here.
 - A companion tool checks a live site from outside: [External Security Check](https://github.com/bmartey/external-security-check). Another one releases apps from your own computer: [Local Release Pipeline](https://github.com/bmartey/local-release-pipeline).

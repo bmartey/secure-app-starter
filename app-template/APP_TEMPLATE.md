@@ -107,15 +107,24 @@ Ideas taken from ISO 22301 (business continuity); this is not a claim of certifi
 - Typical tabs: General (reference lists, which can be hidden or deactivated), E-mail (SMTP), SMS, Sign-in (passkeys, session hours, MFA), Gate, and Access switches (features on or off, time windows, grace days).
 
 ## 6. Data protection [STD; CORE when the app holds personal data]
-Written for laws such as the EU and UK GDPR or Ghana's Data Protection Act 2012 (Act 843). Check what your own law requires.
+Written to fit most data protection laws. Most follow the same ideas (a lawful reason, a notice, people's rights, security, breach reporting), so the features below cover them; the deadlines and details differ. Examples, not a full list:
+
+| Region | Examples |
+|---|---|
+| Europe | EU GDPR, UK GDPR and the Data Protection Act 2018, Swiss FADP |
+| Americas | US state laws such as California's CCPA/CPRA, and sector laws such as HIPAA; Canada's PIPEDA; Brazil's LGPD |
+| Africa | South Africa's POPIA, Nigeria's NDPA 2023, Kenya's Data Protection Act 2019, Ghana's Data Protection Act 2012 |
+| Asia-Pacific | India's DPDP Act 2023, Singapore's PDPA, Australia's Privacy Act 1988, Japan's APPI |
+
+Check which apply where you and your users are (a law can apply because of where the users live, not where the app runs), and use the strictest deadline when more than one applies.
 - **A data protection page** (Super Administrator and DPO): the controller's and DPO's details, and the breach contacts.
 - **Privacy notice:** a built-in draft with [bracketed] parts to fill in. It can be edited, is saved as numbered versions (never deleted), and can be published only when no brackets remain. A public link on the sign-in page and wherever data is collected, and a short notice at the point of collection.
 - **Breach procedure** in the app, which can be e-mailed to set people, plus a breach procedure document.
 - **Data requests:**
-  - find a person by phone number (the last 9 digits) and lower-cased e-mail across every table;
+  - find a person by phone number and lower-cased e-mail across every table. Store phone numbers in international [E.164](https://www.itu.int/rec/T-REC-E.164) form (`+` and country code), so local and international forms of the same number match;
   - confirm their identity first, then export (JSON, no secrets), correct, or erase or anonymise;
   - the person handling it types a confirmation (the reference or the e-mail);
-  - a reference such as `DSR-YYYY-NNN`, due within the legal deadline (for example one month under the GDPR);
+  - a reference such as `DSR-YYYY-NNN`, due within the legal deadline (for example one month under the GDPR, 45 days under the CCPA), with the deadline in settings so it fits your law;
   - open records can't be erased;
   - the DPO asks and a Super Administrator approves an erasure.
 - **Retention:** a period for each kind of record (0 = keep), with a preview count, a daily clean-up in the worker and a "Run clean-up now" button. The defaults change nothing until the DPO agrees.
@@ -123,7 +132,16 @@ Written for laws such as the EU and UK GDPR or Ghana's Data Protection Act 2012 
 - Collect as little as possible: no phone numbers in e-mails to staff, a location only when the browser shares it, no outside IP-lookup services.
 
 ## 6a. Cyber incident reporting [CORE]
-Many laws require a serious cyber incident to be reported within hours. For example: the EU's NIS2 Directive asks for an early warning within 24 hours and a notification within 72 hours, and Ghana's Cybersecurity Act 2020 (Act 1038) asks for a report to the CERT within 24 hours of detection. Find out which apply to you; this is separate from reporting a personal-data breach, and one event can need both.
+Many laws require a serious cyber incident or personal-data breach to be reported within hours or days, and one event can need several reports. Examples, not a full list:
+
+| Law or rule | Report |
+|---|---|
+| EU and UK GDPR | A personal-data breach to the data protection authority within 72 hours, unless it is unlikely to harm anyone |
+| EU NIS2 Directive | An early warning within 24 hours and a notification within 72 hours (for the sectors it covers) |
+| US SEC rules (listed companies) | A material cyber incident within 4 business days of deciding it is material |
+| National cyber laws | They vary: for example, Ghana's Cybersecurity Act 2020 asks for a report to the national CERT within 24 hours of detection |
+
+Find out which apply to you, and keep the contacts and deadlines in the incident procedure. ISO/IEC 27035 has good ideas for handling incidents.
 - **Each app needs:**
   - a one-page incident procedure: who decides, who reports, the contact to report to, and when the clock starts;
   - a record of each incident: detected, reported, to whom, the reference, closed;
