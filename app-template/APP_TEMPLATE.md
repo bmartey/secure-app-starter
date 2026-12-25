@@ -74,7 +74,7 @@ Ideas taken from ISO 22301 (business continuity); this is not a claim of certifi
 - **Password rules** on every path (create, edit, admin reset, reset link, own change): at least 8 characters, not a common password, not a sequence or repeat, not the person's name or e-mail.
 - Hashing: Argon2id or bcrypt.
 - **Changing your own password** needs the current one, refuses the same one, signs out other sessions and issues a new one for this session.
-- **Two-step sign-in [STD]:** passkeys first, then an authenticator app (QR set-up), then an e-mail or SMS code. Users add their own devices; only an admin removes passkeys or changes a user's method (admin password needed, audited, the user e-mailed). See [../passkeys/](../passkeys/README.md).
+- **Two-step sign-in [STD]:** passkeys first, then an authenticator app (QR set-up), then an e-mail or SMS code. Users add their own devices, and remove their own passkeys after entering their password again (audited, the user e-mailed). Only an admin resets a user's methods (admin password needed, audited, the user e-mailed). See [../passkeys/](../passkeys/README.md).
 - The real client IP behind the proxy, only through `TRUSTED_PROXIES`.
 - **A gate in front of the sign-in or kiosk page [OPT, for apps on public or shared networks]:** a shared user name and password (hashed), IP rate limits and blocks with a notice for blocked visitors, an allow-list, admin unblock and an activity log, a pass lifetime, a recovery switch in `.env`, and refused until its credentials are set.
 

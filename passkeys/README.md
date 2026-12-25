@@ -78,7 +78,7 @@ PORTAL_URL=https://app.example.org       # RP ID and origin are derived from thi
 | `GET /api/mfa/status` | enrolling user | Methods, passkey list, backup codes left, rp_id | |
 | `POST /api/mfa/passkey/register/options` | enrolling user | Registration challenge | 10/min |
 | `POST /api/mfa/passkey/register/verify` | enrolling user | `{credential, name}` | 10/min |
-| `DELETE /api/mfa/passkeys/{id}` | current user | Remove own passkey (not the last one if MFA is required) | |
+| `POST /api/mfa/passkeys/{id}/remove` | current user | Remove own passkey after entering the password again (not the last one if MFA is required); the user is e-mailed | 5/min |
 | `POST /api/mfa/backup-codes` | current user | New 10 codes (old ones stop working) | 5/min |
 | `POST /api/mfa/remembered-devices/forget` | current user | Forget all remembered browsers | |
 | `GET/PUT /api/security/settings` | Super Admin | Policy | |
@@ -122,7 +122,7 @@ PORTAL_URL=https://app.example.org       # RP ID and origin are derived from thi
    Backup code use is a **conditional update** (`where used_at is null`) so it cannot race.
 10. TOTP secrets: **Fernet-encrypted** with a key derived from SECRET_KEY; reject a reused 30-second step.
 11. `mfa_pending` and `mfa_trust` cookies: httponly, samesite strict, secure outside development, **path `/api/auth`**.
-12. Users may only delete their own passkeys; can't remove their last method while MFA is required (409).
+12. Users may only remove their own passkeys, and only after entering their password again (a wrong password counts toward the lockout). They are e-mailed and it is audited (`MFA_REMOVE`). They can't remove their last method while MFA is required (409). An admin can reset all of a user's methods (section 8).
 13. Rate-limit every MFA route (table above).
 14. Audit every action: `LOGIN_PASSWORD_OK`, `LOGIN` (with how: passkey / remembered device / ...), `MFA_FAILED`,
     `ACCOUNT_LOCKED`, `MFA_ENROL`, `MFA_REMOVE`, `MFA_BACKUP_CODES`, `MFA_FORGET_DEVICES`, `SECURITY_SETTINGS`, `MFA_RESET`.

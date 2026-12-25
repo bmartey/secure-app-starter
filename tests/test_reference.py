@@ -124,7 +124,7 @@ class RoutesUseTheHelpers(unittest.TestCase):
     text = (ROOT / "reference" / "routes_fastapi.py").read_text(encoding="utf-8")
 
     def test_lockout_goes_through_the_helpers(self):
-        self.assertEqual(self.text.count("mfa.register_failure(user)"), 2)    # password step and second step
+        self.assertEqual(self.text.count("mfa.register_failure(user)"), 3)    # password, second step, passkey removal
         self.assertEqual(self.text.count("mfa.clear_expired_lock(user)"), 2)  # login and pending_user
         self.assertNotIn("failed_attempts = (user.failed_attempts", self.text)
 
@@ -137,6 +137,15 @@ class RoutesUseTheHelpers(unittest.TestCase):
 
     def test_unknown_email_costs_a_password_check(self):
         self.assertIn("verify_password(form.password, DUMMY_PASSWORD_HASH)", self.text)
+
+    def test_removing_a_passkey_needs_the_password_and_emails_the_user(self):
+        start = self.text.index("def passkey_remove(")
+        body = self.text[start:self.text.index("\n@app.", start)]
+        self.assertIn("data: PasswordIn", body)
+        self.assertLess(body.index("verify_password(data.password"), body.index("db.delete(k)"))
+        self.assertIn("mfa.register_failure(user)", body)
+        self.assertIn("send_email(user.email", body)
+        self.assertIn('"MFA_REMOVE"', body)
 
     def test_request_bodies_are_limited(self):
         self.assertIn('method: Literal["passkey", "totp", "email", "backup"]', self.text)

@@ -513,8 +513,22 @@ def passkey_register_verify(request: Request, data: PasskeyIn, user=Depends(get_
     return enrolled_response(db, user, request, "passkey", {"name": name})
 
 
-@app.delete("/api/mfa/passkeys/{key_id}")
-def passkey_remove(key_id: str, request: Request, user=Depends(get_current_user), db: Session = Depends(get_db)):
+class PasswordIn(BaseModel):
+    password: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/api/mfa/passkeys/{key_id}/remove")
+@limiter.limit("5/minute")
+def passkey_remove(key_id: str, request: Request, data: PasswordIn, user=Depends(get_current_user), db: Session = Depends(get_db)):
+    """Users remove their OWN passkeys, after entering their password again. They are e-mailed, so a
+    stolen session cannot quietly take away a sign-in method."""
+    if not verify_password(data.password, user.hashed_password):
+        locked = mfa.register_failure(user)                   # counts toward the same lockout
+        db.commit()
+        log_audit(user.id, "MFA_REMOVE_DENIED", f"{user.username}: wrong password when removing a passkey", db, request)
+        if locked:
+            raise HTTPException(423, mfa.locked_message(user))
+        raise HTTPException(401, "That password is not right.")
     k = db.query(MfaPasskey).filter(MfaPasskey.id == key_id, MfaPasskey.user_id == user.id).first()  # own keys only
     if not k:
         raise HTTPException(404, "Passkey not found")
@@ -523,6 +537,9 @@ def passkey_remove(key_id: str, request: Request, user=Depends(get_current_user)
     db.delete(k)
     db.commit()
     log_audit(user.id, "MFA_REMOVE", f"{user.username} removed passkey '{k.name}'", db, request)
+    send_email(user.email, "A passkey was removed from your account",
+               f"The passkey '{k.name}' was removed from your account. If this wasn't you, change your password "
+               "and contact your administrator.")
     return mfa_status_dict(db, user)
 
 
