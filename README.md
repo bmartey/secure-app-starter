@@ -1,5 +1,7 @@
 # Secure app starter
 
+[![Tests](https://github.com/bmartey/secure-app-starter/actions/workflows/tests.yml/badge.svg)](https://github.com/bmartey/secure-app-starter/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bmartey/secure-app-starter/badge)](https://scorecard.dev/viewer/?uri=github.com/bmartey/secure-app-starter)
+
 Checklists and working code for building a small business web app properly from the first day: the features it needs, how to make them secure, and passkey two-step sign-in. Written in plain English, so you can follow them yourself or hand them to your AI coding agent as the specification.
 
 They came from building and hardening several real apps with user accounts, roles, uploads, e-mail and personal data, and from the gaps found in them.
@@ -112,6 +114,20 @@ tests/
 - The reference code was taken from a working app and trimmed. `routes_fastapi.py` shows the shape and needs adapting; read it before you copy it. The tests run its lockout and session helpers and its browser code, and check that the routes use them; the routes themselves can't run on their own.
 - Standards change. Check the version of each one before relying on a detail here.
 - A companion tool checks a live site from outside: [External Security Check](https://github.com/bmartey/external-security-check). Another one releases apps from your own computer: [Local Release Pipeline](https://github.com/bmartey/local-release-pipeline).
+
+## Related tools
+
+- **Use it with an AI agent:** [Agent Skills](https://github.com/bmartey/agent-skills) has a `secure-app-review` skill for this tool. In Claude Code: `/plugin marketplace add bmartey/agent-skills`, then `/plugin install agent-skills@agent-skills`.
+
+More small open tools by the same author:
+
+- [AI Memory Starter Kit](https://github.com/bmartey/ai-memory-starter-kit): a memory for your AI coding assistant that lasts between chats
+- [External Security Check](https://github.com/bmartey/external-security-check): a read-only outside check of a live website
+- [Local Release Pipeline](https://github.com/bmartey/local-release-pipeline): CI, staging and release for small web apps, from your own computer
+- [Clean GitHub Copy](https://github.com/bmartey/clean-github-copy): publish a clean, general copy of a private project
+- [Agent Skills](https://github.com/bmartey/agent-skills): skills that let an AI coding agent run these tools for you
+- [SSL Converter](https://github.com/bmartey/ssl-converter): convert certificates and keys between formats
+- [Domain Search](https://github.com/bmartey/domain-search): find your hostnames and watch their certificates and uptime
 
 ## Contributing and security
 
