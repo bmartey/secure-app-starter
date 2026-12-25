@@ -1,0 +1,32 @@
+name: Something is wrong
+description: A rule, prompt or piece of reference code is wrong, unclear or out of date
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everyone can read this. Please leave out details of your own apps, sites, organisation and people.
+  - type: input
+    id: where
+    attributes:
+      label: Which file and section?
+      placeholder: For example, standards/README.md section 2
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong, and what should it say?
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source, if any
+      placeholder: A link to the standard or documentation
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed private details from this report
+          required: true
