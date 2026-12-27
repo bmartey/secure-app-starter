@@ -11,6 +11,7 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ### Changed
 - The written guides (`app-template/`, `standards/`, `passkeys/`) are now licensed CC BY 4.0 (see `LICENSE-DOCS`). The code stays MIT. Releases up to v1.0.1 remain MIT only.
+- Dependabot now waits 7 days before proposing a new version (cooldown); security fixes still come at once.
 
 ## [1.0.1] - 2026-12-25
 

@@ -1,10 +1,12 @@
-# Dependabot: weekly pull requests to update the pinned actions.
+# Dependabot: weekly pull requests (each new version waits 7 days first; security fixes are not delayed) to update the pinned actions.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       github_actions:
         patterns: ["*"]
